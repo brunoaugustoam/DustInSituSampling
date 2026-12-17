@@ -24,7 +24,7 @@ st.set_page_config(layout='wide')
 #With sidebar from Streamlit
 main_seed = st.number_input('Select main random seed | this will change the random numbers in all simulations',min_value=0, max_value=100,value =42)
 
-n_simulations  = st.number_input('Select number of simulations ',min_value=0, max_value=100,value =100)
+n_simulations  = st.number_input('Select number of simulations ',min_value=0, max_value=500,value =100)
 with st.sidebar:
     # '''
     # main_seed : int, seed for the random number generator, will also control the order of other seeds arrays
