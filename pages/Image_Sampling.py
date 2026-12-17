@@ -34,11 +34,11 @@ with st.sidebar:
     # n_simulations : int, number of simulations to run
     # '''
     
-    image_size  = st.number_input('Select image size (size x size)',min_value=0, max_value=10000,value =1000)
-    n_spots = st.selectbox('Select number of spots ', [10,20,50,100,200,500,1000,10000,20000], index=2)
+    image_size  = st.number_input('Select image size (size x size)',min_value=0, max_value=10000,value =500)
+    n_spots = st.selectbox('Select number of spots ', [10,20,50,100,200,500,1000,2000,3000,10000,20000], index=2)
     
     void_proportion = st.number_input('Select background proportion (%)',min_value=0, max_value=99,value =50)
-    spot_size = st.selectbox('Select spot size (will be squared = #particles sampled per spot)',[1,2,3,4,5,7,10,17,33],index=5)
+    spot_size = st.selectbox('Select spot size (will be squared = #particles sampled per spot)',[1,2,3,4,5,7,10,17,33],index=3)
     conversion_spot_libs_diameter=  pd.Series({1:5.3, 3:16, 5:26, 7:37, 10:53, 33:175})
     conversion_spot_libs_diameter = conversion_spot_libs_diameter.to_frame(name='Diameter (um)')
     conversion_spot_libs_diameter.index.name = 'Spot size'
@@ -210,7 +210,8 @@ for simulation in range(n_simulations):
     mineral_proportion.loc[simulation] = minerals_proportion_in_subset
     
 
-    mean_spot_composition,phases_composition_simulation,stacked_flat_spots = sampler.get_mean_spot_composition(coords,phases_composition_standard)
+    # mean_spot_composition,phases_composition_simulation,stacked_flat_spots = sampler.get_mean_spot_composition(coords,phases_composition_standard)
+    mean_spot_composition,phases_composition_simulation,stacked_flat_spots,spot_mass_fractions = sampler.get_mean_spot_composition(coords,phases_composition_standard)
     sampled_image_composition.loc[simulation] = mean_spot_composition.mean() # this is the same as the sampled_whole_image_composition
 
 

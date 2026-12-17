@@ -2,7 +2,7 @@ import streamlit as st
 
 
 
-st.write("# Welcome to Monte Carlo Simulation of Phase Sampling in Laser Ablation Context!")
+st.write("# Modelling in-situ subsampling of dust samples")
 # st.sidebar.success("Select a demo below.")
 
 st.markdown(

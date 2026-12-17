@@ -12,6 +12,16 @@ from plots import  *
 
 
 
+def get_mineral_density():
+    densities = {
+    'Ab': 2.62,
+	'Qz': 2.62,
+	'Mc': 2.82,
+	'Spd': 3.15,
+	'Brl': 2.76,
+	'Cb': 	5.28
+    }
+    return densities
 
 class ImageSampler():   
     def __init__(self,image_size, minerals, n_classes, probs, spot_size, n_simulations, elements_analyzed,main_seed=None):
@@ -190,32 +200,86 @@ class ImageSampler():
             s+=1
         return mask, coords
 
-    def get_mean_spot_composition(self,coords,phases_composition):
-        stacked_spots = np.zeros((1,self.spot_size,self.spot_size))
-        stacked_flat_spots = np.zeros((1,self.spot_size**2))
-        # counts_per_spot = pd.DataFrame(columns=['mineral','counts'])
+    # def get_mean_spot_composition(self,coords,phases_composition):
+    #     stacked_spots = np.zeros((1,self.spot_size,self.spot_size))
+    #     stacked_flat_spots = np.zeros((1,self.spot_size**2))
+    #     # counts_per_spot = pd.DataFrame(columns=['mineral','counts'])
 
-        phases_composition['samples'] = phases_composition.index
-        mean_spot_composition = pd.DataFrame(columns=self.elements_analyzed)
-        spot_std = pd.DataFrame(columns=self.elements_analyzed)
+    #     phases_composition['samples'] = phases_composition.index
+    #     mean_spot_composition = pd.DataFrame(columns=self.elements_analyzed)
+    #     spot_std = pd.DataFrame(columns=self.elements_analyzed)
 
-        for spot,coord in enumerate(coords):
-            sampled_spot = self.main_image[coord[0]:coord[0]+self.spot_size, coord[1]:coord[1]+self.spot_size]
-            stacked_spots = np.vstack((stacked_spots,np.expand_dims(sampled_spot,axis=0)))
+    #     for spot,coord in enumerate(coords):
+    #         sampled_spot = self.main_image[coord[0]:coord[0]+self.spot_size, coord[1]:coord[1]+self.spot_size]
+    #         stacked_spots = np.vstack((stacked_spots,np.expand_dims(sampled_spot,axis=0)))
 
-            flattened_array = sampled_spot.reshape(-1)
-            stacked_flat_spots = np.vstack((stacked_flat_spots,flattened_array))
+    #         flattened_array = sampled_spot.reshape(-1)
+    #         stacked_flat_spots = np.vstack((stacked_flat_spots,flattened_array))
 
-            df_array = pd.DataFrame({'samples': flattened_array})
-            df_merged = pd.merge(df_array, phases_composition, on='samples', how='left')
-            df_merged = df_merged.drop(columns=['samples','phase_proportion','mineral'])
-            # After testing, lets try to stick to np arrays
-            mean_spot_composition.loc[spot] = df_merged.mean()
+    #         df_array = pd.DataFrame({'samples': flattened_array})
+    #         df_merged = pd.merge(df_array, phases_composition, on='samples', how='left')
+    #         df_merged = df_merged.drop(columns=['samples','phase_proportion','mineral'])
+    #         # After testing, lets try to stick to np arrays
+    #         mean_spot_composition.loc[spot] = df_merged.mean()
 
 
-        return mean_spot_composition,phases_composition, stacked_flat_spots[1:]
+    #     return mean_spot_composition,phases_composition, stacked_flat_spots[1:]
     
+    def get_mean_spot_composition(self, coords, phases_composition, densities=None):
+            stacked_spots = np.zeros((1, self.spot_size, self.spot_size))
+            stacked_flat_spots = np.zeros((1, self.spot_size**2))
 
+            phases_composition = phases_composition.copy()
+            phases_composition["samples"] = phases_composition.index
+
+            densities_map = densities if densities is not None else get_mineral_density()
+            mineral_col = "mineral_clean" if "mineral_clean" in phases_composition.columns else "mineral"
+
+            # Exclude 'background' from the output mineral mass-fraction columns
+            minerals = [m for m in phases_composition[mineral_col].unique() if m != "background"]
+
+            mean_spot_composition = pd.DataFrame(columns=self.elements_analyzed)
+            spot_mass_fractions = pd.DataFrame(0.0, index=range(len(coords)), columns=minerals)
+
+            for spot, coord in enumerate(coords):
+                sampled_spot = self.main_image[
+                    coord[0] : coord[0] + self.spot_size,
+                    coord[1] : coord[1] + self.spot_size,
+                ]
+                stacked_spots = np.vstack((stacked_spots, np.expand_dims(sampled_spot, axis=0)))
+
+                flattened_array = sampled_spot.reshape(-1)
+                stacked_flat_spots = np.vstack((stacked_flat_spots, flattened_array))
+
+                df_array = pd.DataFrame({"samples": flattened_array})
+                df_merged = pd.merge(df_array, phases_composition, on="samples", how="left")
+
+                # Ignore 'background' pixels in final mass-fraction and composition math
+                df_valid = df_merged[df_merged[mineral_col] != "background"]
+
+                if df_valid.empty:
+                    mean_spot_composition.loc[spot] = np.nan
+                    continue
+
+                pixel_densities = df_valid[mineral_col].map(densities_map)
+                if pixel_densities.isna().any():
+                    missing = df_valid.loc[pixel_densities.isna(), mineral_col].unique().tolist()
+                    raise ValueError(f"Missing density values for minerals: {missing}")
+
+                total_mass = pixel_densities.sum()
+                if total_mass == 0:
+                    mean_spot_composition.loc[spot] = np.nan
+                    continue
+
+                # Phase mass fractions w_i within this spot (excluding background, summing to 1.0)
+                phase_weights = pixel_densities.groupby(df_valid[mineral_col]).sum() / total_mass
+                spot_mass_fractions.loc[spot, phase_weights.index] = phase_weights.values
+
+                # Density-weighted mean composition: sum(w_i * C_{k,i})
+                elem_df = df_valid[self.elements_analyzed]
+                mean_spot_composition.loc[spot] = elem_df.mul(pixel_densities, axis=0).sum() / total_mass
+
+            return mean_spot_composition, phases_composition, stacked_flat_spots[1:], spot_mass_fractions
 
 
 class ImagePlotter(ImageSampler):
